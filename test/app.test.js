@@ -112,3 +112,19 @@ test("modelo de contrato mantém campos que faltam visíveis para completar", ()
   assert.match(texto, /\[CPF\]/);
   assert.doesNotMatch(texto, /\{\{/);
 });
+
+test("galeria mostra 'Baixar todas' só quando o download está liberado", async () => {
+  const s = await servidor();
+  const original = globalThis.fetch;
+  try {
+    await s.req("/entrar", { metodo: "POST", form: { senha: "senha-teste" } });
+    await s.req("/painel/galerias/nova", { metodo: "POST", form: { titulo: "Com download", pasta_drive: "https://drive.google.com/drive/folders/PASTA1234567890", permitir_download: "on" } });
+    await s.req("/painel/galerias/nova", { metodo: "POST", form: { titulo: "Sem download", pasta_drive: "https://drive.google.com/drive/folders/PASTA0987654321" } });
+    const [com, sem] = s.db.prepare("SELECT token FROM galerias ORDER BY id").all();
+    const pagCom = await s.req(`/g/${com.token}`, { semCookie: true });
+    assert.match(pagCom.texto, /Baixar todas/);
+    assert.match(pagCom.texto, /drive\.google\.com\/drive\/folders\/PASTA1234567890/);
+    const pagSem = await s.req(`/g/${sem.token}`, { semCookie: true });
+    assert.doesNotMatch(pagSem.texto, /Baixar todas/);
+  } finally { globalThis.fetch = original; s.fechar(); }
+});

@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { config } from "./db.js";
 import { esc, pagina, reais, dataBR } from "./html.js";
 import { cpfValido, hashTexto, totalOrcamento } from "./contratos.js";
-import { listarFotos, urlDownload, urlImagem } from "./drive.js";
+import { idDaPasta, listarFotos, urlDownload, urlImagem } from "./drive.js";
 
 const SEGREDO = () => process.env.SESSION_SECRET || "troque-este-segredo-em-producao";
 const passeGaleria = (g) => createHmac("sha256", SEGREDO()).update(`galeria:${g.id}:${g.pin}`).digest("base64url");
@@ -49,9 +49,12 @@ export function rotasPublicas(db) {
     const fav = new Set(db.prepare("SELECT arquivo_id FROM favoritas WHERE galeria_id = ?").all(g.id).map((f) => f.arquivo_id));
     const capa = g.capa_arquivo_id || fotos[0]?.id;
     const enviada = !!g.selecao_enviada_em;
+    // "Baixar todas": abre a pasta do Drive, onde o Google gera um .zip com todas as fotos
+    const pastaUrl = `https://drive.google.com/drive/folders/${idDaPasta(g.pasta_drive)}`;
+    const baixarTudo = g.permitir_download ? `<a class="botao claro" href="${pastaUrl}" target="_blank" rel="noopener">↓ Baixar todas</a>` : "";
     res.send(pagina({ titulo: g.titulo, painel: false, corpo: `
-      <header class="capa" style="${capa ? `background-image:url('${urlImagem(capa, 2400)}')` : ""}"><div><p class="sobre">${esc(config(db, "estudio_nome", "Léo & Mari Fotografia"))}</p><h1>${esc(g.titulo)}</h1>${g.subtitulo ? `<p>${esc(g.subtitulo)}</p>` : ""}<a class="botao claro" href="#fotos">Ver fotos</a></div></header>
-      <div class="barra" id="barra"><span><b id="contador">${fav.size}</b>${g.limite_selecao ? ` de ${g.limite_selecao}` : ""} favoritas</span>
+      <header class="capa" style="${capa ? `background-image:url('${urlImagem(capa, 2400)}')` : ""}"><div><p class="sobre">${esc(config(db, "estudio_nome", "Léo & Mari Fotografia"))}</p><h1>${esc(g.titulo)}</h1>${g.subtitulo ? `<p>${esc(g.subtitulo)}</p>` : ""}<div class="acoes"><a class="botao claro" href="#fotos">Ver fotos</a>${baixarTudo}</div></div></header>
+      <div class="barra" id="barra">${g.permitir_download ? `<a class="botao claro baixar-tudo" href="${pastaUrl}" target="_blank" rel="noopener">↓ Baixar todas</a>` : ""}<span><b id="contador">${fav.size}</b>${g.limite_selecao ? ` de ${g.limite_selecao}` : ""} favoritas</span>
         ${enviada ? "<span class='etiqueta fechado'>Seleção enviada ✓</span>" : `<button class="botao" id="enviar" ${fav.size ? "" : "disabled"}>Enviar seleção</button>`}</div>
       ${erro ? `<p class="erro centro">${esc(erro)}</p>` : ""}
       <section id="fotos" class="mosaico">${fotos.map((f, i) => `<figure data-id="${esc(f.id)}" data-nome="${esc(f.nome)}" data-i="${i}"><img loading="lazy" src="${urlImagem(f.id, 900)}" alt="${esc(f.nome)}">

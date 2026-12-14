@@ -40,8 +40,8 @@ details { margin: 12px 0; } summary { cursor: pointer; color: var(--musgo); font
 .acesso { max-width: 380px; margin: 0 auto; padding: 14vh 16px 40px; text-align: center; } .acesso form { display: grid; gap: 14px; text-align: left; margin-top: 20px; }
 .capa { min-height: 88vh; display: grid; place-items: end center; background: var(--musgo-escuro) center/cover no-repeat; color: #fff; text-align: center; position: relative; }
 .capa::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgba(0,0,0,.6)); }
-.capa div { position: relative; z-index: 1; padding: 0 16px 12vh; } .capa h1 { color: #fff; font-size: clamp(40px, 9vw, 84px); font-weight: 500; } .capa .sobre { color: var(--ouro-claro); } .capa .botao.claro { color: #fff; border-color: #fff; margin-top: 12px; }
-.barra { position: sticky; top: 0; z-index: 4; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: rgba(246,241,230,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--linha); }
+.capa .acoes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; } .capa div { position: relative; z-index: 1; padding: 0 16px 12vh; } .capa h1 { color: #fff; font-size: clamp(40px, 9vw, 84px); font-weight: 500; } .capa .sobre { color: var(--ouro-claro); } .capa .botao.claro { color: #fff; border-color: #fff; margin-top: 12px; }
+.barra .baixar-tudo { padding: 9px 14px; } .barra { position: sticky; top: 0; z-index: 4; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: rgba(246,241,230,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--linha); }
 .mosaico { columns: 3 280px; column-gap: 8px; padding: 8px; margin: 0; }
 .mosaico figure { position: relative; margin: 0 0 8px; break-inside: avoid; cursor: zoom-in; } .mosaico img { width: 100%; display: block; }
 .coracao, .baixar { position: absolute; bottom: 8px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0,0,0,.35); color: #fff; font-size: 18px; display: grid; place-items: center; cursor: pointer; text-decoration: none; }
