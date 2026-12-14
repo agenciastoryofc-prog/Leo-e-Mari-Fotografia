@@ -1,0 +1,22 @@
+{
+  "name": "leomari-studio",
+  "version": "0.1.0",
+  "description": "Gestão de clientes, orçamentos, contratos e galerias (Google Drive) — Léo & Mari Fotografia",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0"
+  }
+}

@@ -1,0 +1,56 @@
+/* Léo & Mari Studio — verde musgo, dourado, creme. */
+:root { --musgo: #2b3826; --musgo-escuro: #141b12; --ouro: #b8914a; --ouro-claro: #e8d3a1; --creme: #f6f1e6; --papel: #fffdf8; --tinta: #26231f; --suave: #6b6258; --linha: rgba(184,145,74,.35); --erro: #9a2d27; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--creme); color: var(--tinta); font: 400 15px/1.6 Montserrat, "Helvetica Neue", Arial, sans-serif; }
+h1, h2, h3 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; color: var(--musgo); line-height: 1.1; margin: .2em 0 .5em; }
+h1 { font-size: clamp(30px, 6vw, 44px); } h2 { font-size: 26px; } h1 em, h2 em { color: var(--ouro); font-style: italic; font-weight: 500; }
+a { color: var(--musgo); } small { color: var(--suave); display: block; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
+body.publico main { max-width: none; padding: 0; }
+
+/* Topo do painel */
+.topo { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--musgo-escuro); }
+.marca { font-family: "Cormorant Garamond", serif; font-size: 24px; color: var(--creme); text-decoration: none; } .marca em { color: var(--ouro-claro); } .marca span { font: 500 11px Montserrat; letter-spacing: .3em; text-transform: uppercase; color: var(--ouro-claro); margin-left: 6px; }
+.topo nav { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; } .topo nav a, .topo .link { color: var(--creme); text-decoration: none; font-size: 13px; opacity: .8; } .topo nav a.ativo { opacity: 1; border-bottom: 2px solid var(--ouro); }
+.topo form { margin: 0; }
+
+/* Componentes */
+.botao { display: inline-block; border: 0; background: var(--musgo); color: var(--creme); padding: 12px 20px; font: 600 12px Montserrat; letter-spacing: .12em; text-transform: uppercase; text-decoration: none; cursor: pointer; border-radius: 2px; }
+.botao.claro { background: transparent; color: var(--musgo); border: 1.5px solid var(--musgo); } .botao:disabled { opacity: .4; cursor: default; }
+.link { background: none; border: 0; color: var(--musgo); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; } .perigo { color: var(--erro); }
+.titulo { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0 28px; }
+.card { background: var(--papel); border: 1px solid var(--linha); padding: 16px; text-decoration: none; display: grid; } .card b { font: 600 32px "Cormorant Garamond", serif; color: var(--musgo); } .card span { font-size: 12px; color: var(--suave); }
+section { margin: 28px 0; }
+table { width: 100%; border-collapse: collapse; background: var(--papel); } th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--linha); vertical-align: top; } th { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); }
+.etiqueta { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; background: #e9e3d6; } .etiqueta.fechado, .etiqueta.entregue { background: #dfe8d6; color: var(--musgo); } .etiqueta.orcamento { background: #f3e6c8; } .etiqueta.perdido { background: #eee; color: #888; }
+.vazio { color: var(--suave); font-style: italic; } .erro { color: var(--erro); } .centro { text-align: center; padding: 60px 16px; }
+.item { background: var(--papel); border: 1px solid var(--linha); padding: 12px 14px; margin: 8px 0; } .inativo { opacity: .55; }
+.copiar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; } .copiar input { flex: 1 1 220px; min-width: 0; } .copiar button { border: 1px solid var(--linha); background: var(--creme); padding: 8px 12px; cursor: pointer; }
+form.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: end; background: var(--papel); border: 1px solid var(--linha); padding: 16px; margin: 12px 0; }
+.largo { grid-column: 1 / -1; } fieldset { border: 1px solid var(--linha); }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; } label.check { display: flex; gap: 8px; align-items: center; font-weight: 400; } label.check input[type=number] { width: 64px; }
+input, select, textarea { font: inherit; padding: 9px 10px; border: 1px solid #cfc6b6; background: #fff; border-radius: 2px; width: 100%; } textarea { resize: vertical; }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .filtros input { flex: 1 1 200px; width: auto; } .filtros select { width: auto; }
+details { margin: 12px 0; } summary { cursor: pointer; color: var(--musgo); font-weight: 600; }
+.miniaturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 140px)); gap: 6px; } .miniaturas button { padding: 0; border: 3px solid transparent; background: none; cursor: pointer; width: 100%; aspect-ratio: 1; overflow: hidden; } .miniaturas button.escolhida { border-color: var(--ouro); } .miniaturas img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Páginas públicas */
+.sobre { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--ouro); margin: 0; }
+.acesso { max-width: 380px; margin: 0 auto; padding: 14vh 16px 40px; text-align: center; } .acesso form { display: grid; gap: 14px; text-align: left; margin-top: 20px; }
+.capa { min-height: 88vh; display: grid; place-items: end center; background: var(--musgo-escuro) center/cover no-repeat; color: #fff; text-align: center; position: relative; }
+.capa::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgba(0,0,0,.6)); }
+.capa div { position: relative; z-index: 1; padding: 0 16px 12vh; } .capa h1 { color: #fff; font-size: clamp(40px, 9vw, 84px); font-weight: 500; } .capa .sobre { color: var(--ouro-claro); } .capa .botao.claro { color: #fff; border-color: #fff; margin-top: 12px; }
+.barra { position: sticky; top: 0; z-index: 4; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: rgba(246,241,230,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--linha); }
+.mosaico { columns: 3 280px; column-gap: 8px; padding: 8px; margin: 0; }
+.mosaico figure { position: relative; margin: 0 0 8px; break-inside: avoid; cursor: zoom-in; } .mosaico img { width: 100%; display: block; }
+.coracao, .baixar { position: absolute; bottom: 8px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(0,0,0,.35); color: #fff; font-size: 18px; display: grid; place-items: center; cursor: pointer; text-decoration: none; }
+.coracao { right: 8px; } .coracao.on { background: #fff; color: #c0392b; } .baixar { right: 56px; }
+.tela { position: fixed; inset: 0; z-index: 9; background: rgba(10,10,8,.96); display: grid; place-items: center; } .tela[hidden] { display: none; } .tela img { max-width: 96vw; max-height: 92vh; }
+.tela button { position: absolute; background: none; border: 0; color: #fff; font-size: 44px; cursor: pointer; padding: 16px; } .fechar { top: 8px; right: 12px; } .ant { left: 4px; } .prox { right: 4px; }
+.documento { max-width: 760px; margin: 0 auto; padding: 40px 16px; } .pacote { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--linha); padding: 14px 0; } .pacote ul { margin: 6px 0; padding-left: 18px; color: var(--suave); }
+.linha { display: flex; justify-content: space-between; } .total { font: 600 24px "Cormorant Garamond", serif; color: var(--musgo); border-top: 2px solid var(--musgo); padding-top: 10px; }
+.documento .botao { margin: 8px 8px 0 0; } .contrato pre { white-space: pre-wrap; font: 15px/1.7 Montserrat, sans-serif; background: var(--papel); border: 1px solid var(--linha); padding: 24px; }
+.assinatura { display: grid; gap: 12px; background: var(--papel); border: 1px solid var(--linha); padding: 20px; margin-top: 16px; }
+.rodape { display: grid; gap: 2px; text-align: center; padding: 40px 16px; color: var(--suave); font-size: 13px; } .rodape b { font: 600 20px "Cormorant Garamond", serif; color: var(--musgo); } .rodape em { font-family: "Cormorant Garamond", serif; font-size: 17px; }
+@media print { .topo, .barra, .rodape, .assinatura button, form { display: none !important; } body { background: #fff; } .contrato pre { border: 0; } }
