@@ -26,7 +26,7 @@ async function servidor() {
     if (sc.length && !semCookie) cookie = [cookie, ...sc.map((c) => c.split(";")[0])].filter(Boolean).join("; ");
     return { status: r.status, local: r.headers.get("location"), texto: await r.text() };
   };
-  return { db, req, fechar: () => srv.close() };
+  return { db, req, base, fechar: () => srv.close() };
 }
 
 test("utilidades: CPF, valores, link do Drive e leitura da pasta pública", () => {
@@ -68,16 +68,31 @@ test("fluxo: cliente → orçamento aceito → contrato assinado", async () => {
     await s.req(`/o/${orc.token}/aceitar`, { metodo: "POST", semCookie: true });
     assert.equal(s.db.prepare("SELECT status FROM orcamentos").get().status, "aceito");
 
-    await s.req(`/painel/clientes/${idCliente}/contrato`, { metodo: "POST" });
+    const form = await s.req(`/painel/clientes/${idCliente}/contrato`);
+    assert.match(form.texto, /value="900,00"/);
+    await s.req(`/painel/clientes/${idCliente}/contrato`, { metodo: "POST", form: { "noiva.nome": "Ana Souza", "noivo.nome": "Pedro Lima", "evento.data": "2027-05-10", "valor.total": "900,00", "valor.sinal_percentual": "30", "valor.sinal_data": "2026-12-15" } });
     const k = s.db.prepare("SELECT * FROM contratos").get();
-    assert.match(k.texto, /Ana Souza/);
-    assert.match(k.texto, /R\$\s?900,00/);
+    assert.match(k.texto, /Ana Souza e Pedro Lima/);
+    assert.match(k.texto, /Valor total do contrato: R\$\s?900,00/);
+    assert.match(k.texto, /30% na data 15\/12\/2026, no valor total de R\$\s?270,00/);
+    assert.match(k.texto, /70% equivalente a R\$\s?630,00, será pago em até 15 dias antes da data do evento \(25\/04\/2027\)/);
+    assert.doesNotMatch(k.texto, /CPF do noivo/); // linha vazia some
+    const semPortfolio = await s.req(`/c/${k.token}/assinar`, { metodo: "POST", semCookie: true, form: { nome: "Ana Souza", cpf: "529.982.247-25", concordo: "on" } });
+    assert.match(decodeURIComponent(semPortfolio.local), /portfólio/);
     assert.equal(k.hash_sha256, hashTexto(k.texto));
-    const ruim = await s.req(`/c/${k.token}/assinar`, { metodo: "POST", semCookie: true, form: { nome: "Ana Souza", cpf: "123", concordo: "on" } });
+    const ruim = await s.req(`/c/${k.token}/assinar`, { metodo: "POST", semCookie: true, form: { nome: "Ana Souza", cpf: "123", concordo: "on", portfolio: "sim" } });
     assert.match(decodeURIComponent(ruim.local), /CPF inválido/);
-    await s.req(`/c/${k.token}/assinar`, { metodo: "POST", semCookie: true, form: { nome: "Ana Souza", cpf: "529.982.247-25", concordo: "on" } });
+    await s.req(`/c/${k.token}/assinar`, { metodo: "POST", semCookie: true, form: { nome: "Ana Souza", cpf: "529.982.247-25", concordo: "on", portfolio: "nao" } });
     const k2 = s.db.prepare("SELECT * FROM contratos").get();
     assert.equal(k2.status, "assinado");
+    assert.equal(k2.autoriza_portfolio, 0);
+    await s.req(`/painel/contratos/${k2.id}/assinar`, { metodo: "POST" });
+    assert.ok(s.db.prepare("SELECT contratada_assinado_em FROM contratos").get().contratada_assinado_em);
+    const pdf = await fetch(`${s.base}/c/${k.token}/pdf`);
+    assert.equal(pdf.headers.get("content-type"), "application/pdf");
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
+    const naoPdf = await fetch(`${s.base}/c/${k.token}/govbr`, { method: "POST", headers: { "content-type": "application/pdf" }, body: "texto qualquer" });
+    assert.equal(naoPdf.status, 400);
     assert.equal(k2.assinatura_cpf, "529.982.247-25");
     assert.equal(s.db.prepare("SELECT status FROM clientes").get().status, "fechado");
   } finally { s.fechar(); }
@@ -105,11 +120,12 @@ test("galeria com senha: área do cliente, favoritas com limite e envio da sele�
   } finally { s.fechar(); }
 });
 
-test("modelo de contrato mantém campos que faltam visíveis para completar", () => {
+test("modelo de contrato: dados do estúdio, campos vazios e nada de {{ }} sobrando", () => {
   const db = abrirBanco(":memory:");
-  const texto = preencherContrato(db, { nome: "João" }, null);
-  assert.match(texto, /João/);
-  assert.match(texto, /\[CPF\]/);
+  const texto = preencherContrato(db, { "noiva.nome": "João Silva", "valor.total": "1.000" });
+  assert.match(texto, /João Silva/);
+  assert.match(texto, /CNPJ nº 61\.307\.832\/0001-40/);
+  assert.match(texto, /Data do evento: \[a preencher\]/);
   assert.doesNotMatch(texto, /\{\{/);
 });
 

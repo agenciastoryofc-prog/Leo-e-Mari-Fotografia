@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { STATUS_CLIENTE, codigoGaleria, config, novoToken, salvarConfig } from "./db.js";
 import { esc, pagina, reais, paraCentavos, dataBR } from "./html.js";
-import { preencherContrato, hashTexto, totalOrcamento } from "./contratos.js";
+import { preencherContrato, hashTexto, totalOrcamento, dadosIniciais } from "./contratos.js";
+import { CAMPOS_CONTRATO } from "./contrato-modelo.js";
 import { idDaPasta, listarFotos, urlImagem } from "./drive.js";
 
 const base = (req) => `${req.protocol}://${req.get("host")}`;
@@ -72,8 +73,11 @@ export function rotasPainel(db) {
           <label class="largo">Observações<textarea name="observacoes" rows="2"></textarea></label><button class="botao">Gerar orçamento</button></form>` : `<p>Cadastre seus <a href="/painel/pacotes">pacotes</a> para gerar orçamentos.</p>`}
       </section>
       <section><h2>Contratos</h2>
-        ${conts.map((k) => `<div class="item">${k.status === "assinado" ? `<span class="etiqueta fechado">Assinado por ${esc(k.assinatura_nome)} em ${esc(k.assinado_em)}</span>` : "<span class='etiqueta orcamento'>Aguardando assinatura</span>"} ${linkCopiar(`${base(req)}/c/${k.token}`)}</div>`).join("") || "<p class='vazio'>Nenhum contrato.</p>"}
-        <form method="post" action="/painel/clientes/${c.id}/contrato"><button class="botao">Gerar contrato com os dados atuais</button></form>
+        ${conts.map((k) => `<div class="item">${k.status === "assinado" ? `<span class="etiqueta fechado">Contratante assinou: ${esc(k.assinatura_nome)} · ${esc(k.assinado_em)} · Portfólio: ${k.autoriza_portfolio ? "AUTORIZA" : "NÃO autoriza"}</span>` : "<span class='etiqueta orcamento'>Aguardando assinatura do cliente</span>"}
+          ${k.contratada_assinado_em ? `<span class="etiqueta fechado">Contratada assinou · ${esc(k.contratada_assinado_em)}</span>` : k.status === "assinado" ? `<form method="post" action="/painel/contratos/${k.id}/assinar" style="display:inline"><button class="botao">Assinar como CONTRATADA</button></form>` : ""}
+          ${k.govbr_arquivo ? `<span class="etiqueta fechado">PDF assinado no gov.br recebido · <a href="/painel/contratos/${k.id}/govbr">baixar</a></span>` : ""}
+          ${linkCopiar(`${base(req)}/c/${k.token}`)}<a class="link" href="/c/${k.token}/pdf" target="_blank">PDF</a></div>`).join("") || "<p class='vazio'>Nenhum contrato.</p>"}
+        <a class="botao" href="/painel/clientes/${c.id}/contrato">Gerar contrato</a>
       </section>
       <section><h2>Galerias</h2>
         ${gals.map((g) => `<div class="item"><a href="/painel/galerias/${g.id}">${esc(g.titulo)}</a> ${linkCopiar(`${base(req)}/g/${g.token}`)}</div>`).join("") || "<p class='vazio'>Nenhuma galeria.</p>"}
@@ -104,13 +108,36 @@ export function rotasPainel(db) {
     res.redirect(303, `/painel/clientes/${req.params.id}`);
   });
 
-  r.post("/clientes/:id/contrato", (req, res) => {
+  // Formulário do contrato: vem preenchido com o cadastro e o último orçamento; vocês completam e geram o link.
+  r.get("/clientes/:id/contrato", (req, res) => {
     const c = db.prepare("SELECT * FROM clientes WHERE id = ?").get(req.params.id);
     if (!c) return res.sendStatus(404);
     const orc = db.prepare("SELECT * FROM orcamentos WHERE cliente_id = ? ORDER BY (status = 'aceito') DESC, id DESC LIMIT 1").get(c.id);
-    const texto = preencherContrato(db, c, orc);
-    db.prepare("INSERT INTO contratos (cliente_id, token, texto, hash_sha256) VALUES (?,?,?,?)").run(c.id, novoToken(), texto, hashTexto(texto));
+    const d = dadosIniciais(c, orc);
+    res.send(pagina({ titulo: "Gerar contrato", ativo: "/painel/clientes", corpo: `<h1>Contrato · ${esc(c.nome)}</h1>
+      <p>Confiram e completem os dados. O sinal e o restante são calculados sozinhos; o restante vence 15 dias antes do evento.</p>
+      <form method="post" class="grade">${CAMPOS_CONTRATO.map(([k, rotulo, tipo]) => campo(rotulo, k, d[k] || "", tipo, k === "noiva.nome" || k === "valor.total" ? "required" : "")).join("")}
+      <button class="botao">Gerar contrato e link para assinar</button></form>` }));
+  });
+  r.post("/clientes/:id/contrato", (req, res) => {
+    const c = db.prepare("SELECT * FROM clientes WHERE id = ?").get(req.params.id);
+    if (!c) return res.sendStatus(404);
+    const dados = Object.fromEntries(CAMPOS_CONTRATO.map(([k]) => [k, String(req.body[k] ?? "").trim().slice(0, 300)]));
+    const texto = preencherContrato(db, dados);
+    db.prepare("INSERT INTO contratos (cliente_id, token, texto, hash_sha256, dados_json) VALUES (?,?,?,?,?)").run(c.id, novoToken(), texto, hashTexto(texto), JSON.stringify(dados));
     res.redirect(303, `/painel/clientes/${c.id}`);
+  });
+  r.post("/contratos/:id/assinar", (req, res) => {
+    const k = db.prepare("SELECT * FROM contratos WHERE id = ?").get(req.params.id);
+    if (!k || k.status !== "assinado") return res.sendStatus(409);
+    db.prepare("UPDATE contratos SET contratada_nome = ?, contratada_ip = ?, contratada_assinado_em = datetime('now') WHERE id = ? AND contratada_assinado_em IS NULL")
+      .run(config(db, "estudio_razao", "CONTRATADA"), req.ip, k.id);
+    res.redirect(303, `/painel/clientes/${k.cliente_id}`);
+  });
+  r.get("/contratos/:id/govbr", (req, res) => {
+    const k = db.prepare("SELECT * FROM contratos WHERE id = ?").get(req.params.id);
+    if (!k?.govbr_arquivo) return res.sendStatus(404);
+    res.download(k.govbr_arquivo, `contrato-${k.id}-assinado-govbr.pdf`);
   });
 
   // ───────── Pacotes ─────────
@@ -197,14 +224,14 @@ export function rotasPainel(db) {
     const v = (k, p = "") => config(db, k, p);
     res.send(pagina({ titulo: "Configurações", ativo: "/painel/config", corpo: `<h1>Configurações</h1>
       <form method="post" class="grade">
-        ${campo("Nome do estúdio", "estudio_nome", v("estudio_nome", "Léo & Mari Fotografia"))}${campo("CNPJ/CPF", "estudio_documento", v("estudio_documento"))}
-        ${campo("Endereço", "estudio_endereco", v("estudio_endereco"))}${campo("Cidade", "estudio_cidade", v("estudio_cidade", "Ipatinga/MG"))}
+        ${campo("Nome do estúdio", "estudio_nome", v("estudio_nome", "Léo & Mari Fotografia"))}${campo("Razão social / nome no contrato", "estudio_razao", v("estudio_razao"))}${campo("CNPJ/CPF", "estudio_documento", v("estudio_documento"))}
+        ${campo("Endereço", "estudio_endereco", v("estudio_endereco"))}${campo("Cidade", "estudio_cidade", v("estudio_cidade", "Ipatinga/MG"))}${campo("Telefone (contrato)", "estudio_telefone", v("estudio_telefone"))}${campo("E-mail (contrato)", "estudio_email", v("estudio_email"))}${campo("Chave PIX (contrato)", "estudio_pix", v("estudio_pix"))}
         ${campo("WhatsApp do estúdio (com DDD)", "estudio_whatsapp", v("estudio_whatsapp"))}${campo("Instagram", "estudio_instagram", v("estudio_instagram", "@leo_ofotografo · @mari_afotografa"))}
-        <label class="largo">Modelo de contrato <small>Campos automáticos: {{cliente.nome}}, {{cliente.cpf}}, {{cliente.data_evento}}, {{orcamento.itens}}, {{orcamento.total}}, {{estudio.nome}}… Revisem o texto com um advogado.</small><textarea name="contrato_modelo" rows="22">${esc(v("contrato_modelo"))}</textarea></label>
+        <label class="largo">Modelo de contrato <small>Campos preenchidos no formulário "Gerar contrato": {{noiva.nome}}, {{noivo.nome}}, {{evento.data}}, {{valor.total}}, {{valor.sinal}}… e do estúdio: {{estudio.razao}}, {{estudio.documento}}, {{estudio.pix}}. Linhas "- Campo: {{x}}" vazias somem do contrato.</small><textarea name="contrato_modelo" rows="22">${esc(v("contrato_modelo"))}</textarea></label>
         <button class="botao">Salvar</button></form>` }));
   });
   r.post("/config", (req, res) => {
-    for (const k of ["estudio_nome", "estudio_documento", "estudio_endereco", "estudio_cidade", "estudio_whatsapp", "estudio_instagram", "contrato_modelo"]) {
+    for (const k of ["estudio_nome", "estudio_razao", "estudio_documento", "estudio_endereco", "estudio_cidade", "estudio_telefone", "estudio_email", "estudio_pix", "estudio_whatsapp", "estudio_instagram", "contrato_modelo"]) {
       if (typeof req.body[k] === "string") salvarConfig(db, k, req.body[k]);
     }
     res.redirect(303, "/painel/config");

@@ -4,6 +4,18 @@ import { dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { CONTRATO_MODELO } from "./contrato-modelo.js";
 
+// Dados do estúdio usados no contrato (editáveis em Configurações).
+export const PADROES_ESTUDIO = {
+  estudio_nome: "Léo & Mari Fotografia",
+  estudio_razao: "LEANDRO RODRIGUES",
+  estudio_documento: "61.307.832/0001-40",
+  estudio_endereco: "Rua São Bernardo do Campo",
+  estudio_telefone: "(31) 97112-9334",
+  estudio_email: "leandrostore01@gmail.com",
+  estudio_pix: "CNPJ 61.307.832/0001-40 - LEANDRO RODRIGUES - Conta empresarial",
+  estudio_cidade: "Ipatinga/MG",
+};
+
 /** Abre (ou cria) o banco SQLite e aplica o esquema. */
 export function abrirBanco(caminho = process.env.DB_PATH || "dados/studio.db") {
   if (caminho !== ":memory:") mkdirSync(dirname(caminho), { recursive: true });
@@ -74,8 +86,15 @@ export function abrirBanco(caminho = process.env.DB_PATH || "dados/studio.db") {
     );
     CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
   `);
-  const temModelo = db.prepare("SELECT 1 FROM config WHERE chave = 'contrato_modelo'").get();
-  if (!temModelo) db.prepare("INSERT INTO config (chave, valor) VALUES ('contrato_modelo', ?)").run(CONTRATO_MODELO);
+  // Migrações simples: colunas novas dos contratos
+  const colunas = new Set(db.prepare("PRAGMA table_info(contratos)").all().map((c) => c.name));
+  for (const [nome, tipo] of [["dados_json", "TEXT"], ["autoriza_portfolio", "INTEGER"], ["contratada_nome", "TEXT"], ["contratada_ip", "TEXT"], ["contratada_assinado_em", "TEXT"], ["govbr_arquivo", "TEXT"], ["govbr_enviado_em", "TEXT"]]) {
+    if (!colunas.has(nome)) db.exec(`ALTER TABLE contratos ADD COLUMN ${nome} ${tipo}`);
+  }
+  const atual = db.prepare("SELECT valor FROM config WHERE chave = 'contrato_modelo'").get()?.valor;
+  // troca o modelo genérico da 1ª versão pelo contrato do estúdio (não mexe em modelos editados)
+  if (!atual || atual.includes("[descrever sinal, parcelas e datas]")) salvarConfig(db, "contrato_modelo", CONTRATO_MODELO);
+  for (const [k, v] of Object.entries(PADROES_ESTUDIO)) db.prepare("INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)").run(k, v);
   return db;
 }
 

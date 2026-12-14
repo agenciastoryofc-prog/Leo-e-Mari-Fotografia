@@ -1,4 +1,7 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { gerarPdfContrato } from "./pdf.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { config } from "./db.js";
 import { esc, pagina, reais, dataBR } from "./html.js";
@@ -135,31 +138,75 @@ export function rotasPublicas(db) {
   });
 
   // ───────── Contrato ─────────
+  const registroAssinaturas = (k) => `<div class="assinatura"><h2>Registro de assinaturas</h2>
+      <p><b>CONTRATANTE:</b> ${esc(k.assinatura_nome)}, CPF ${esc(k.assinatura_cpf)} · ${esc(k.assinado_em)} (UTC) · IP ${esc(k.assinatura_ip)}<br>
+      Uso de imagens no portfólio (cláusula 13.3): <b>${k.autoriza_portfolio ? "AUTORIZO" : "NÃO AUTORIZO"}</b></p>
+      ${k.contratada_assinado_em ? `<p><b>CONTRATADA:</b> ${esc(k.contratada_nome)} · ${esc(k.contratada_assinado_em)} (UTC)</p>` : "<p><small>Aguardando assinatura da CONTRATADA.</small></p>"}
+      <p><small>Código de verificação (SHA-256 do texto): ${esc(k.hash_sha256)}</small></p></div>`;
+
   r.get("/c/:token", (req, res) => {
     const k = db.prepare("SELECT * FROM contratos WHERE token = ?").get(req.params.token);
     if (!k) return res.status(404).send(pagina({ titulo: "Contrato", painel: false, corpo: "<p class='centro'>Contrato não encontrado.</p>" }));
     const assinado = k.status === "assinado";
     res.send(pagina({ titulo: "Contrato", painel: false, corpo: `<section class="documento contrato"><pre>${esc(k.texto)}</pre>
-      ${assinado ? `<div class="assinatura"><p><b>Aceito eletronicamente por ${esc(k.assinatura_nome)}</b>, CPF ${esc(k.assinatura_cpf)}, em ${esc(k.assinado_em)} (UTC), IP ${esc(k.assinatura_ip)}.</p><p><small>Código de verificação do documento (SHA-256): ${esc(k.hash_sha256)}</small></p><button class="botao claro" onclick="print()">Salvar em PDF / imprimir</button></div>`
+      ${assinado ? `${registroAssinaturas(k)}
+        <div class="acoes-doc"><a class="botao" href="/c/${k.token}/pdf" target="_blank">Baixar PDF do contrato</a></div>
+        <details class="assinatura"${k.govbr_arquivo ? "" : " open"}><summary>Assinar também com gov.br (opcional, validade reforçada)</summary>
+          ${k.govbr_arquivo ? `<p class="etiqueta fechado">PDF assinado com gov.br recebido em ${esc(k.govbr_enviado_em)} ✓</p>` : `
+          <ol><li>Toque em <b>Baixar PDF do contrato</b> (acima) e salve o arquivo.</li>
+          <li>Abra <a href="https://assinador.iti.br" target="_blank" rel="noopener">assinador.iti.br</a> e entre com sua conta gov.br (nível prata ou ouro).</li>
+          <li>Envie o PDF, posicione a assinatura e confirme com o código enviado ao seu celular. Baixe o PDF assinado.</li>
+          <li>Envie aqui o PDF assinado:</li></ol>
+          <form id="govbr"><input type="file" accept="application/pdf" required><button class="botao">Enviar PDF assinado</button><p id="govbr-msg"></p></form>
+          <script>document.getElementById('govbr').onsubmit=async e=>{e.preventDefault();const f=e.target.querySelector('input').files[0],m=document.getElementById('govbr-msg');
+            if(!f)return; if(f.size>15e6){m.textContent='Arquivo maior que 15 MB.';return;} m.textContent='Enviando…';
+            const r=await fetch('/c/${k.token}/govbr',{method:'POST',headers:{'Content-Type':'application/pdf'},body:f}); m.textContent=r.ok?'Recebido! Obrigado.':'Não foi possível enviar: '+(await r.text()); if(r.ok)setTimeout(()=>location.reload(),1200);};</script>`}
+          <p><small>Qualquer pessoa pode conferir a assinatura gov.br em <a href="https://validar.iti.gov.br" target="_blank" rel="noopener">validar.iti.gov.br</a>.</small></p>
+        </details>`
       : `<form method="post" action="/c/${k.token}/assinar" class="assinatura"><h2>Assinar contrato</h2>
         <label>Nome completo<input name="nome" required></label><label>CPF<input name="cpf" required inputmode="numeric"></label>
+        <fieldset><legend>Uso das imagens no portfólio da CONTRATADA (cláusula 13.3)</legend>
+          <label class="check"><input type="radio" name="portfolio" value="sim" required> <b>AUTORIZO</b> o uso de imagens dos contratantes em portfólio, site, redes sociais, mostras e materiais institucionais.</label>
+          <label class="check"><input type="radio" name="portfolio" value="nao"> <b>NÃO AUTORIZO</b> o uso público das imagens dos contratantes.</label></fieldset>
         <label class="check"><input type="checkbox" name="concordo" required> Li e concordo com todas as cláusulas deste contrato.</label>
         ${req.query.erro ? `<p class="erro">${esc(req.query.erro)}</p>` : ""}<button class="botao">Assinar</button></form>`}
       </section>${rodape(db)}` }));
   });
+
   r.post("/c/:token/assinar", (req, res) => {
     const k = db.prepare("SELECT * FROM contratos WHERE token = ?").get(req.params.token);
     if (!k) return res.sendStatus(404);
     if (k.status === "assinado") return res.redirect(303, `/c/${k.token}`);
     const nome = String(req.body.nome || "").trim();
     const cpf = String(req.body.cpf || "").replace(/\D/g, "");
-    const erro = !req.body.concordo ? "Marque que leu e concorda." : nome.split(/\s+/).length < 2 ? "Informe o nome completo." : !cpfValido(cpf) ? "CPF inválido." : hashTexto(k.texto) !== k.hash_sha256 ? "O contrato foi alterado. Peça um novo link ao estúdio." : "";
+    const portfolio = req.body.portfolio === "sim" ? 1 : req.body.portfolio === "nao" ? 0 : null;
+    const erro = !req.body.concordo ? "Marque que leu e concorda." : portfolio === null ? "Escolha se autoriza ou não o uso das imagens no portfólio." : nome.split(/\s+/).length < 2 ? "Informe o nome completo." : !cpfValido(cpf) ? "CPF inválido." : hashTexto(k.texto) !== k.hash_sha256 ? "O contrato foi alterado. Peça um novo link ao estúdio." : "";
     if (erro) return res.redirect(303, `/c/${k.token}?erro=${encodeURIComponent(erro)}`);
     const cpfFmt = cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
-    db.prepare("UPDATE contratos SET status='assinado', assinatura_nome=?, assinatura_cpf=?, assinatura_ip=?, assinatura_navegador=?, assinado_em=datetime('now') WHERE id=? AND status != 'assinado'")
-      .run(nome, cpfFmt, req.ip, String(req.get("user-agent") || "").slice(0, 300), k.id);
+    db.prepare("UPDATE contratos SET status='assinado', assinatura_nome=?, assinatura_cpf=?, assinatura_ip=?, assinatura_navegador=?, autoriza_portfolio=?, assinado_em=datetime('now') WHERE id=? AND status != 'assinado'")
+      .run(nome, cpfFmt, req.ip, String(req.get("user-agent") || "").slice(0, 300), portfolio, k.id);
     db.prepare("UPDATE clientes SET status = 'fechado' WHERE id = ? AND status IN ('lead','orcamento')").run(k.cliente_id);
     res.redirect(303, `/c/${k.token}`);
+  });
+
+  r.get("/c/:token/pdf", (req, res) => {
+    const k = db.prepare("SELECT * FROM contratos WHERE token = ?").get(req.params.token);
+    if (!k) return res.sendStatus(404);
+    res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="contrato-${k.id}.pdf"` });
+    gerarPdfContrato(k, { estudio: config(db, "estudio_nome", "Léo & Mari Fotografia"), url: `${req.protocol}://${req.get("host")}/c/${k.token}` }).pipe(res);
+  });
+
+  r.post("/c/:token/govbr", express.raw({ type: "application/pdf", limit: "15mb" }), (req, res) => {
+    const k = db.prepare("SELECT * FROM contratos WHERE token = ?").get(req.params.token);
+    if (!k) return res.sendStatus(404);
+    if (k.status !== "assinado") return res.status(409).send("Assine o contrato antes de enviar o PDF do gov.br.");
+    if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString() !== "%PDF-") return res.status(400).send("Envie um arquivo PDF.");
+    const pasta = join(dirname(process.env.DB_PATH || "dados/studio.db"), "contratos");
+    mkdirSync(pasta, { recursive: true });
+    const arquivo = join(pasta, `${k.id}-govbr.pdf`);
+    writeFileSync(arquivo, req.body);
+    db.prepare("UPDATE contratos SET govbr_arquivo = ?, govbr_enviado_em = datetime('now') WHERE id = ?").run(arquivo, k.id);
+    res.send("ok");
   });
 
   return r;
