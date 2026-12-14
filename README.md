@@ -26,7 +26,7 @@ Testes: `npm test`
 ## Colocar na internet
 Precisa de um serviço Node com **disco persistente** (o banco é um arquivo SQLite):
 - **Railway / Render / Fly.io**: criar o serviço a partir deste repositório, adicionar um volume montado em `/dados` e as variáveis `ADMIN_PASSWORD`, `SESSION_SECRET`, `NODE_ENV=production`, `DB_PATH=/dados/studio.db`.
-- **VPS** (Hostinger, DigitalOcean…): `docker build -t studio . && docker run -d -p 3000:3000 -v studio:/dados --env-file .env studio`, com HTTPS (Caddy ou Nginx).
+- **VPS** (Hostinger, DigitalOcean…): `docker build -t studio . && docker run -d -p 3000:3000 -v studio:/dados --env-file .env studio` (o disco em /dados é criado no `docker run`; no Railway, pelo painel), com HTTPS (Caddy ou Nginx).
 
 Depois, apontem um subdomínio (ex.: `galeria.seusite.com.br`) e coloquem no site da Léo & Mari um botão **“Área do cliente”** com esse link.
 
